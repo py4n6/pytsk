@@ -241,6 +241,7 @@ class InvalidSectorSizeTest(unittest.TestCase):
                 """Returns a fixed image size."""
                 return 4096
 
+            # pylint: disable=unused-argument
             def read(self, offset, size):
                 """Returns zero bytes."""
                 return b"\x00" * size
@@ -261,9 +262,7 @@ class ProxiedReadErrorHandlingTest(unittest.TestCase):
             """Img_Info whose read() raises a >10 KB exception message."""
 
             def __init__(self):
-                pytsk3.Img_Info.__init__(
-                    self, url="", type=pytsk3.TSK_IMG_TYPE_RAW
-                )
+                pytsk3.Img_Info.__init__(self, url="", type=pytsk3.TSK_IMG_TYPE_RAW)
 
             def get_size(self):
                 """Returns a fixed image size."""
@@ -284,14 +283,13 @@ class ProxiedReadErrorHandlingTest(unittest.TestCase):
             """Img_Info whose read() returns str instead of bytes."""
 
             def __init__(self):
-                pytsk3.Img_Info.__init__(
-                    self, url="", type=pytsk3.TSK_IMG_TYPE_RAW
-                )
+                pytsk3.Img_Info.__init__(self, url="", type=pytsk3.TSK_IMG_TYPE_RAW)
 
             def get_size(self):
                 """Returns a fixed image size."""
                 return 4096
 
+            # pylint: disable=unused-argument
             def read(self, offset, size):
                 """Returns a str instead of bytes."""
                 return "not bytes"
