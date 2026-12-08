@@ -1731,6 +1731,7 @@ class Char_and_Length_OUT(Char_and_Length):
     Py_ssize_t tmp_len = 0;
 
     if(PyBytes_AsStringAndSize({result:s}, &tmp_buff, &tmp_len) == -1) {{
+        pytsk_fetch_error();
         goto on_error;
     }}
     /* Bound the user-controlled return length to the buffer
@@ -1745,6 +1746,7 @@ class Char_and_Length_OUT(Char_and_Length):
     Py_DecRef({result:s});
     {result:s} = PyLong_FromLong(tmp_len);
     if({result:s} == NULL) {{
+        pytsk_fetch_error();
         goto on_error;
     }}
 }}
@@ -2370,6 +2372,7 @@ class StructWrapper(Wrapper):
             result += (
                 "        if(wrapped_{name:s}->base == NULL) {{\n"
                 "             Py_DecRef((PyObject *) wrapped_{name:s});\n"
+                "             wrapped_{name:s} = NULL;\n"
                 "             if(check_error()) {{\n"
                 "                 goto on_error;\n"
                 "             }}\n"

@@ -63,10 +63,18 @@ DLL_PUBLIC void *aff4_raise_errors(int t, const char *reason, ...) {
     //update the error type
     *type = t;
   } else {
-    strncat(error_buffer, "\n", ERROR_BUFF_SIZE -1 );
+    size_t used = strlen(error_buffer);
+    if(used < ERROR_BUFF_SIZE - 1) {
+      strncat(error_buffer, "\n", (ERROR_BUFF_SIZE - 1) - used);
+    }
   };
 
-  strncat(error_buffer, tmp, ERROR_BUFF_SIZE-1);
+  {
+    size_t used = strlen(error_buffer);
+    if(used < ERROR_BUFF_SIZE - 1) {
+      strncat(error_buffer, tmp, (ERROR_BUFF_SIZE - 1) - used);
+    }
+  }
 
   return NULL;
 };

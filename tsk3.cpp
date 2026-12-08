@@ -93,6 +93,13 @@ static Img_Info Img_Info_Con(Img_Info self, char *urn, TSK_IMG_TYPE_ENUM type, u
         RaiseError(EInvalidParameter, "Invalid parameter: self.");
         return NULL;
     }
+#ifdef TSK_VERSION_NUM
+    if(sector_size > 0 && (sector_size < 512 || (sector_size % 512) != 0 ||
+                           sector_size > (unsigned int) INT_MAX)) {
+        RaiseError(EInvalidParameter, "Invalid sector size.");
+        return NULL;
+    }
+#endif
     /* Initialize the state_lock before any path that touches img_is_open.
      * Destruction (Img_Info_dest) checks state_lock_initialized so this is
      * safe even if a later step in this constructor fails.
@@ -929,27 +936,24 @@ static TSK_FS_ATTR_RUN *Attribute_iternext(Attribute self) {
     if(self->current == self->info->nrd.run) {
         self->current = NULL;
     }
+    /* Parent the duplicated run on self while still holding iter_lock so
+     * concurrent callers cannot race on self's non-thread-safe talloc child
+     * list.
+     */
+    TSK_FS_ATTR_RUN *dup = (TSK_FS_ATTR_RUN *) talloc_memdup(
+        self, result, sizeof(*result));
     if(self->iter_lock_initialized != 0) {
         tsk_release_lock(&self->iter_lock);
     }
-    {
-        /* Parent the duplicated run on self so it does not leak if the
-         * caller drops the returned object without an explicit free; the
-         * NULL parent in the previous code made each iteration a
-         * standalone allocation that nothing else would ever reap.
+    if(dup == NULL) {
+        /* Returning NULL from iternext without RaiseError would
+         * silently terminate iteration as if the run list ended.
+         * Set a clear error so the caller raises MemoryError.
          */
-        TSK_FS_ATTR_RUN *dup = (TSK_FS_ATTR_RUN *) talloc_memdup(
-            self, result, sizeof(*result));
-        if(dup == NULL) {
-            /* Returning NULL from iternext without RaiseError would
-             * silently terminate iteration as if the run list ended.
-             * Set a clear error so the caller raises MemoryError.
-             */
-            RaiseError(ENoMemory,
-                       "Unable to duplicate attribute run.");
-        }
-        return dup;
+        RaiseError(ENoMemory,
+                   "Unable to duplicate attribute run.");
     }
+    return dup;
 }
 
 VIRTUAL(Attribute, Object) {
