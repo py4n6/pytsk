@@ -220,5 +220,84 @@ class ErrorMessageWithoutLibtskErrnoTest(unittest.TestCase):
         self.assertNotIn("(null)", message)
 
 
+class InvalidSectorSizeTest(unittest.TestCase):
+    """Test sector_size validation for Python-backed Img_Info."""
+
+    def testRejectsInvalidAndNegativeSectorSizes(self):
+        """Test that invalid or negative sector_size values are rejected."""
+
+        class DummyImg(pytsk3.Img_Info):
+            """Minimal Python-backed Img_Info."""
+
+            def __init__(self, sector_size):
+                pytsk3.Img_Info.__init__(
+                    self,
+                    url="",
+                    type=pytsk3.TSK_IMG_TYPE_RAW,
+                    sector_size=sector_size,
+                )
+
+            def get_size(self):
+                """Returns a fixed image size."""
+                return 4096
+
+            # pylint: disable=unused-argument
+            def read(self, offset, size):
+                """Returns zero bytes."""
+                return b"\x00" * size
+
+        for bad_sector_size in (-1, -512, 1, 100, 513):
+            with self.subTest(sector_size=bad_sector_size):
+                with self.assertRaises(TypeError):
+                    DummyImg(bad_sector_size)
+
+
+class ProxiedReadErrorHandlingTest(unittest.TestCase):
+    """Test error handling when proxied Img_Info.read() fails."""
+
+    def testLongExceptionMessageDoesNotOverflowErrorBuffer(self):
+        """Test that appending onto a full TLS error buffer truncates safely."""
+
+        class LongErrorImg(pytsk3.Img_Info):
+            """Img_Info whose read() raises a >10 KB exception message."""
+
+            def __init__(self):
+                pytsk3.Img_Info.__init__(self, url="", type=pytsk3.TSK_IMG_TYPE_RAW)
+
+            def get_size(self):
+                """Returns a fixed image size."""
+                return 4096
+
+            def read(self, offset, size):
+                """Always raises a long RuntimeError."""
+                raise RuntimeError("A" * 20000)
+
+        img_info = LongErrorImg()
+        with self.assertRaises((RuntimeError, OSError)):
+            pytsk3.FS_Info(img_info, offset=0)
+
+    def testNonBytesReadReturnRaisesError(self):
+        """Test that a non-bytes return from read() propagates an error."""
+
+        class NonBytesReadImg(pytsk3.Img_Info):
+            """Img_Info whose read() returns str instead of bytes."""
+
+            def __init__(self):
+                pytsk3.Img_Info.__init__(self, url="", type=pytsk3.TSK_IMG_TYPE_RAW)
+
+            def get_size(self):
+                """Returns a fixed image size."""
+                return 4096
+
+            # pylint: disable=unused-argument
+            def read(self, offset, size):
+                """Returns a str instead of bytes."""
+                return "not bytes"
+
+        img_info = NonBytesReadImg()
+        with self.assertRaises((RuntimeError, TypeError, OSError)):
+            pytsk3.FS_Info(img_info, offset=0)
+
+
 if __name__ == "__main__":
     unittest.main()
