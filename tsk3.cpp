@@ -56,7 +56,8 @@ static const char *safe_tsk_error_get(void) {
 
 /* Img_Info destructor
  */
-static int Img_Info_dest(Img_Info self) {
+static int Img_Info_dest(void *ptr) {
+    Img_Info self = (Img_Info) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -113,7 +114,7 @@ static Img_Info Img_Info_Con(Img_Info self, char *urn, TSK_IMG_TYPE_ENUM type, u
      * the destructor installed, talloc's free of self would skip
      * Img_Info_dest and leak the partially-built img.
      */
-    talloc_set_destructor((void *) self, (int(*)(void *)) &Img_Info_dest);
+    talloc_set_destructor((void *) self, &Img_Info_dest);
 
     if(urn != NULL && urn[0] != 0) {
 #ifdef TSK_VERSION_NUM
@@ -294,7 +295,8 @@ ssize_t IMG_INFO_read(TSK_IMG_INFO *img, TSK_OFF_T off, char *buf, size_t len) {
 
 /* FS_Info destructor
  */
-int FS_Info_dest(FS_Info self) {
+int FS_Info_dest(void *ptr) {
+    FS_Info self = (FS_Info) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -337,7 +339,7 @@ static FS_Info FS_Info_Con(FS_Info self, Img_Info img, TSK_OFF_T offset,
         return NULL;
     }
     // Make sure that the filesystem is properly closed when we get freed
-    talloc_set_destructor((void *) self, (int(*)(void *)) &FS_Info_dest);
+    talloc_set_destructor((void *) self, &FS_Info_dest);
 
     return self;
 }
@@ -484,7 +486,8 @@ VIRTUAL(FS_Info, Object) {
 
 /* Directory destructor
  */
-static int Directory_dest(Directory self) {
+static int Directory_dest(void *ptr) {
+    Directory self = (Directory) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -540,7 +543,7 @@ static Directory Directory_Con(Directory self, FS_Info fs, ZString path, TSK_INU
     // Add a reference to them to ensure they dont get freed until we do.
     // talloc_reference(self, fs);
 
-    talloc_set_destructor((void *) self, (int(*)(void *)) &Directory_dest);
+    talloc_set_destructor((void *) self, &Directory_dest);
 
     return self;
 }
@@ -645,7 +648,8 @@ VIRTUAL(Directory, Object) {
 
 /* File destructor
  */
-static int File_dest(File self) {
+static int File_dest(void *ptr) {
+    File self = (File) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -689,7 +693,7 @@ static File File_Con(File self, FS_Info fs, TSK_FS_FILE *info) {
     tsk_init_lock(&self->iter_lock);
     self->iter_lock_initialized = 1;
 
-    talloc_set_destructor((void *) self, (int(*)(void *)) &File_dest);
+    talloc_set_destructor((void *) self, &File_dest);
 
     return self;
 };
@@ -865,7 +869,8 @@ VIRTUAL(File, Object) {
 
 /* Attribute destructor
  */
-static int Attribute_dest(Attribute self) {
+static int Attribute_dest(void *ptr) {
+    Attribute self = (Attribute) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -893,7 +898,7 @@ static Attribute Attribute_Con(Attribute self, TSK_FS_ATTR *info) {
     tsk_init_lock(&self->iter_lock);
     self->iter_lock_initialized = 1;
 
-    talloc_set_destructor((void *) self, (int(*)(void *)) &Attribute_dest);
+    talloc_set_destructor((void *) self, &Attribute_dest);
 
     return self;
 }
@@ -966,7 +971,8 @@ VIRTUAL(Attribute, Object) {
 
 /* Volume_Info destructor
  */
-static int Volume_Info_dest(Volume_Info self) {
+static int Volume_Info_dest(void *ptr) {
+    Volume_Info self = (Volume_Info) ptr;
     if(self == NULL) {
         return -1;
     }
@@ -1014,7 +1020,7 @@ static Volume_Info Volume_Info_Con(Volume_Info self, Img_Info img,
     tsk_init_lock(&self->iter_lock);
     self->iter_lock_initialized = 1;
 
-    talloc_set_destructor((void *) self, (int(*)(void *)) &Volume_Info_dest);
+    talloc_set_destructor((void *) self, &Volume_Info_dest);
 
     return self;
 }
