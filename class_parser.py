@@ -413,6 +413,12 @@ Gen_wrapper new_class_wrapper(Object item, int item_is_python_object, PyObject *
 
 typedef void (*function_initialize_Gen_wrapper_t)(Gen_wrapper, void*);
 
+static void pytsk_talloc_log(const char *message) {{
+    if(message != NULL) {{
+        fputs(message, stdout);
+    }}
+}}
+
 static PyObject *resolve_exception(char **error_buff) {{
     int *type = (int *){get_current_error:s}(error_buff);
 
@@ -887,7 +893,7 @@ PyObject * PyInit_{module:s}(void) {{
         """Generates initializiation code of the C/C++ type."""
         result = self.init_string + (
             "\n"
-            "talloc_set_log_fn((void (*)(const char *)) printf);\n"
+            "talloc_set_log_fn(pytsk_talloc_log);\n"
             "// DEBUG: talloc_enable_leak_report();\n"
             "// DEBUG: talloc_enable_leak_report_full();\n"
         )
@@ -2604,7 +2610,7 @@ class Method(BaseCodeGenerator):
         """Generates code with a prototype of the C/C++ type."""
         out.write(
             f"static PyObject *py{self.class_name:s}_{self.name:s}("
-            f"py{self.class_name:s} *self, PyObject *args, PyObject *kwds)"
+            f"PyObject *self_obj, PyObject *args, PyObject *kwds)"
         )
 
     def add_arg(self, data_type, name):
@@ -2752,6 +2758,7 @@ class Method(BaseCodeGenerator):
         return_type_class_name = self.return_type.__class__.__name__
         out.write(
             f"{{\n"
+            f"    py{self.class_name:s} *self = (py{self.class_name:s} *) self_obj;\n"
             f"    PyObject *returned_result = NULL;\n"
             f"    PyObject *Py_result = NULL;\n"
             f"\n"
@@ -2958,7 +2965,7 @@ class IteratorMethod(Method):
     def _prototype(self, out):
         """Generates code with a prototype of the C/C++ type."""
         method_name = f"py{self.class_name:s}_{self.name:s}"
-        out.write(f"static PyObject *{method_name:s}(py{self.class_name:s} *self)")
+        out.write(f"static PyObject *{method_name:s}(PyObject *self_obj)")
 
     def get_string(self):
         """Retrieves a string representation."""
@@ -2975,6 +2982,7 @@ class SelfIteratorMethod(IteratorMethod):
 
     _DEFINITION_TEMPLATE = """\
 {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     if(self->base == NULL) {{
         return PyErr_Format(PyExc_RuntimeError,
             "{class_name:s}.{method:s}: object is not bound to any libtsk handle");
@@ -3065,7 +3073,7 @@ on_error:
      * If not called no longer valid warnings have been seen
      * on Windows.
      */
-    self->initialise = (function_initialize_Gen_wrapper_t) py{class_name:s}_initialize_proxies;
+    self->initialise = py{class_name:s}_initialize_proxies;
 
 """
 
@@ -3085,14 +3093,15 @@ on_error:
     /* Update the target by replacing its methods with proxies
      * to call back into Python
      */
-    py{class_name:s}_initialize_proxies(self, self->base);
+    py{class_name:s}_initialize_proxies((Gen_wrapper) self, self->base);
 
     /* Now call the constructor */
     Py_BEGIN_ALLOW_THREADS
 """
 
     _DESTRUCTOR_TEMPLATE = """\
-static void {class_name:s}_dealloc(py{class_name:s} *self) {{
+static void {class_name:s}_dealloc(PyObject *self_obj) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     struct _typeobject *ob_type = NULL;
 
     if(self != NULL) {{
@@ -3125,7 +3134,7 @@ static void {class_name:s}_dealloc(py{class_name:s} *self) {{
 """
 
     _INITIALIZE_PROXIES_TEMPLATE = """\
-static void py{class_name:s}_initialize_proxies(py{class_name:s} *self, void *item) {{
+static void py{class_name:s}_initialize_proxies(Gen_wrapper self, void *item) {{
     {class_name:s} target = ({class_name:s}) item;
 
     /* Maintain a reference to the Python object
@@ -3145,7 +3154,7 @@ static void py{class_name:s}_initialize_proxies(py{class_name:s} *self, void *it
     def _prototype(self, out):
         """Generates code with a prototype of the C/C++ type."""
         out.write(
-            f"static int py{self.class_name:s}_init(py{self.class_name:s} *self, "
+            f"static int py{self.class_name:s}_init(PyObject *self_obj, "
             f"PyObject *args, PyObject *kwds)\n"
         )
 
@@ -3192,7 +3201,7 @@ static void py{class_name:s}_initialize_proxies(py{class_name:s} *self, void *it
         out.write(
             f";\n"
             f"static void py{self.class_name:s}_initialize_proxies("
-            f"py{self.class_name:s} *self, void *item);\n"
+            f"Gen_wrapper self, void *item);\n"
         )
 
     def write_definition(self, out):
@@ -3200,7 +3209,11 @@ static void py{class_name:s}_initialize_proxies(py{class_name:s} *self, void *it
         self.initialize_proxies(out)
         self._prototype(out)
 
-        out.write(f"{{\n" f"    {self.class_name:s} result_constructor = NULL;\n")
+        out.write(
+            f"{{\n"
+            f"    py{self.class_name:s} *self = (py{self.class_name:s} *) self_obj;\n"
+            f"    {self.class_name:s} result_constructor = NULL;\n"
+        )
         self.write_local_vars(out)
 
         # Assign the initialize_proxies handler
@@ -3303,7 +3316,8 @@ class GetattrMethod(Method):
 """
 
     _DEFINITION_GETTERS_TEMPLATE = """\
-PyObject *py{class_name:s}_{name:s}_getter(py{class_name:s} *self, PyObject *arguments) {{
+PyObject *py{class_name:s}_{name:s}_getter(PyObject *self_obj, void *arguments) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     PyObject *Py_result = NULL;
 {python_def:s}
 
@@ -3322,7 +3336,8 @@ PyObject *py{class_name:s}_{name:s}_getter(py{class_name:s} *self, PyObject *arg
 """
 
     _DEFINITION_START_TEMPLATE = """\
-static PyObject *py{class_name:s}_getattr(py{class_name:s} *self, PyObject *pyname) {{
+static PyObject *py{class_name:s}_getattr(PyObject *self_obj, PyObject *pyname) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     PyObject *result = NULL;
     char *name = NULL;
 
@@ -3431,14 +3446,13 @@ static PyObject *py{class_name:s}_getattr(py{class_name:s} *self, PyObject *pyna
 
         # Define getattr.
         out.write(
-            f"static PyObject *{self.name:s}(py{self.class_name:s} *self, "
-            f"PyObject *name);\n"
+            f"static PyObject *{self.name:s}(PyObject *self_obj, PyObject *name);\n"
         )
         # Define getters.
         for _, attr in self.get_attributes():
             out.write(
                 f"PyObject *py{self.class_name:s}_{attr.name:s}_getter("
-                f"py{self.class_name:s} *self, PyObject *arguments);\n"
+                f"PyObject *self_obj, void *arguments);\n"
             )
 
     def PyGetSetDef(self, out):
@@ -3747,7 +3761,8 @@ class StructConstructor(ConstructorMethod):
     """Contructor method for a struct wrapper code generator."""
 
     _DEFINITION_TEMPLATE = """\
-static int py{class_name:s}_init(py{class_name:s} *self, PyObject *args, PyObject *kwds) {{
+static int py{class_name:s}_init(PyObject *self_obj, PyObject *args, PyObject *kwds) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     // Base is borrowed from another object.
     self->base = NULL;
     if(!PyObject_GC_IsTracked((PyObject *) self)) {{
@@ -3759,7 +3774,8 @@ static int py{class_name:s}_init(py{class_name:s} *self, PyObject *args, PyObjec
 """
 
     _DESTRUCTOR_TEMPLATE = """\
-static void {class_name:s}_dealloc(py{class_name:s} *self) {{
+static void {class_name:s}_dealloc(PyObject *self_obj) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     struct _typeobject *ob_type = NULL;
 
     if(self != NULL) {{
@@ -3813,7 +3829,8 @@ class EmptyConstructor(ConstructorMethod):
     """Empty contructor method code generator."""
 
     _DEFINITION_TEMPLATE = """\
-static int py{class_name:s}_init(py{class_name:s} *self, PyObject *args, PyObject *kwds) {{
+static int py{class_name:s}_init(PyObject *self_obj, PyObject *args, PyObject *kwds) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     if(!PyObject_GC_IsTracked((PyObject *) self)) {{
         PyObject_GC_Track((PyObject *) self);
     }}
@@ -4091,10 +4108,7 @@ typedef struct {{
         func_name = f"py{self.class_name:s}_initialize_proxies"
 
         if func_name in self.module.function_definitions:
-            result += (
-                f"    python_wrappers[idx].initialize_proxies = (void (*)"
-                f"(Gen_wrapper, void *)) &{func_name:s};\n"
-            )
+            result += f"    python_wrappers[idx].initialize_proxies = &{func_name:s};\n"
 
         result += (
             "    (void) TOTAL_CCLASSES.fetch_add(1, std::memory_order_release);\n" "}\n"
@@ -4141,7 +4155,8 @@ typedef struct {{
     def numeric_protocol_nonzero(self):
         """Generates code."""
         return (
-            f"static int {self.class_name:s}_nonzero(py{self.class_name:s} *v) {{\n"
+            f"static int {self.class_name:s}_nonzero(PyObject *v_obj) {{\n"
+            f"    py{self.class_name:s} *v = (py{self.class_name:s} *) v_obj;\n"
             f"    return v->base != 0;\n"
             f"}}\n"
         )
@@ -4155,9 +4170,7 @@ typedef struct {{
 
         self.constructor.prototype(out)
 
-        out.write(
-            f"static void {self.class_name:s}_dealloc(py{self.class_name:s} *self);\n"
-        )
+        out.write(f"static void {self.class_name:s}_dealloc(PyObject *self_obj);\n")
         if self.attributes:
             self.attributes.prototype(out)
         for method in self.methods:
@@ -4309,6 +4322,7 @@ class EnumConstructor(ConstructorMethod):
 
     _DEFINITION_TEMPLATE = """\
 {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     const char *kwlist[] = {{"value", NULL}};
 
     if(!PyArg_ParseTupleAndKeywords(args, kwds, "O", (char **) kwlist, &self->value)) {{
@@ -4326,7 +4340,8 @@ on_error:
 """
 
     _DESTRUCTOR_TEMPLATE = """\
-static void {class_name:s}_dealloc(py{class_name:s} *self) {{
+static void {class_name:s}_dealloc(PyObject *self_obj) {{
+    py{class_name:s} *self = (py{class_name:s} *) self_obj;
     struct _typeobject *ob_type = NULL;
 
     if(self != NULL) {{
@@ -4425,7 +4440,8 @@ int {class_name:s}_init_type(
         type_name = f"py{self.class_name:s}"
 
         return (
-            f"static PyObject *{method_name:s}({type_name:s} *self) {{\n"
+            f"static PyObject *{method_name:s}(PyObject *self_obj) {{\n"
+            f"    {type_name:s} *self = ({type_name:s} *) self_obj;\n"
             f"    Py_IncRef(self->value);\n"
             f"    return self->value;\n"
             f"}}\n"
